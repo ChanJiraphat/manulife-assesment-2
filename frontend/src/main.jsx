@@ -81,14 +81,22 @@ function App() {
   }
 
   async function handleLogin(credentials) {
+    return authenticate("/auth/login", credentials);
+  }
+
+  async function handleRegister(details) {
+    return authenticate("/auth/register", details);
+  }
+
+  async function authenticate(path, body) {
     setError("");
-    const payload = await fetch(`${apiBaseUrl}/auth/login`, {
+    const payload = await fetch(`${apiBaseUrl}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(credentials)
+      body: JSON.stringify(body)
     }).then(async (response) => {
       const data = await response.json();
-      if (!response.ok) throw new Error(data.message || "Login failed");
+      if (!response.ok) throw new Error(data.message || "Authentication failed");
       return data;
     });
 
@@ -126,7 +134,7 @@ function App() {
   }
 
   if (!token) {
-    return <LoginScreen onLogin={handleLogin} error={error} setError={setError} />;
+    return <AuthScreen onLogin={handleLogin} onRegister={handleRegister} error={error} setError={setError} />;
   }
 
   return (
@@ -180,17 +188,37 @@ function App() {
   );
 }
 
-function LoginScreen({ onLogin, error, setError }) {
+function AuthScreen({ onLogin, onRegister, error, setError }) {
+  const [mode, setMode] = useState("login");
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("alex.investor@example.com");
   const [password, setPassword] = useState("Password123!");
   const [submitting, setSubmitting] = useState(false);
+  const isRegistering = mode === "register";
+
+  function switchMode(nextMode) {
+    setMode(nextMode);
+    setError("");
+    if (nextMode === "login") {
+      setEmail("alex.investor@example.com");
+      setPassword("Password123!");
+    } else {
+      setName("");
+      setEmail("");
+      setPassword("");
+    }
+  }
 
   async function submit(event) {
     event.preventDefault();
     setSubmitting(true);
     setError("");
     try {
-      await onLogin({ email, password });
+      if (isRegistering) {
+        await onRegister({ name, email, password });
+      } else {
+        await onLogin({ email, password });
+      }
     } catch (loginError) {
       setError(loginError.message);
     } finally {
@@ -206,7 +234,17 @@ function LoginScreen({ onLogin, error, setError }) {
         </div>
         <p className="eyebrow">Assessment App</p>
         <h1>Portfolio Management Dashboard</h1>
+        <div className="auth-toggle" aria-label="Authentication mode">
+          <button type="button" className={mode === "login" ? "active" : ""} onClick={() => switchMode("login")}>Login</button>
+          <button type="button" className={mode === "register" ? "active" : ""} onClick={() => switchMode("register")}>Register</button>
+        </div>
         <form onSubmit={submit} className="form-stack">
+          {isRegistering && (
+            <label>
+              Name
+              <input value={name} onChange={(event) => setName(event.target.value)} required />
+            </label>
+          )}
           <label>
             Email
             <input value={email} onChange={(event) => setEmail(event.target.value)} type="email" required />
@@ -217,7 +255,7 @@ function LoginScreen({ onLogin, error, setError }) {
           </label>
           {error && <div className="alert">{error}</div>}
           <button className="primary-button" disabled={submitting}>
-            {submitting ? "Signing in..." : "Login"}
+            {submitting ? "Please wait..." : isRegistering ? "Create Account" : "Login"}
           </button>
         </form>
       </section>

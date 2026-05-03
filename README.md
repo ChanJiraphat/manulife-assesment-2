@@ -60,6 +60,14 @@ curl -i http://localhost:4000/api/portfolio \
   -H "Authorization: Bearer invalid-token"
 ```
 
+Register a new user and receive a JWT immediately:
+
+```bash
+curl -s -X POST http://localhost:4000/api/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"New Investor","email":"new.investor@example.com","password":"Password123!"}'
+```
+
 Authenticated sell order:
 
 ```bash

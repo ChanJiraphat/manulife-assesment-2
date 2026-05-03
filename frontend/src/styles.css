@@ -301,6 +301,32 @@ td {
   margin-bottom: 18px;
 }
 
+.auth-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  margin-top: 22px;
+  border: 1px solid #d7e0e8;
+  border-radius: 8px;
+  background: #f7f9fb;
+}
+
+.auth-toggle button {
+  min-height: 36px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #51667b;
+  font-weight: 800;
+}
+
+.auth-toggle button.active {
+  background: #ffffff;
+  color: #0f766e;
+  box-shadow: 0 4px 14px rgba(23, 37, 54, 0.1);
+}
+
 .form-stack,
 .form-grid {
   display: grid;

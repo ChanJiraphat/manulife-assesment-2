@@ -80,8 +80,54 @@ function validateInvestment(body) {
   return errors;
 }
 
+function validateRegistration(body) {
+  const errors = [
+    requireText(body.name, "Name"),
+    requireText(body.email, "Email"),
+    requireText(body.password, "Password")
+  ].filter(Boolean);
+
+  if (typeof body.email === "string" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email.trim())) {
+    errors.push("Email must be valid");
+  }
+
+  if (typeof body.password === "string" && body.password.length < 8) {
+    errors.push("Password must be at least 8 characters");
+  }
+
+  return errors;
+}
+
 app.get("/api/health", (_request, response) => {
   response.json({ status: "ok" });
+});
+
+app.post("/api/auth/register", async (request, response, next) => {
+  try {
+    const errors = validateRegistration(request.body);
+    if (errors.length) {
+      response.status(400).json({ message: "Invalid registration", errors });
+      return;
+    }
+
+    const email = request.body.email.trim().toLowerCase();
+    const existingUser = await database.get("SELECT id FROM users WHERE email = ?", [email]);
+    if (existingUser) {
+      response.status(409).json({ message: "An account with this email already exists" });
+      return;
+    }
+
+    const passwordHash = await bcrypt.hash(request.body.password, 10);
+    const result = await database.run(
+      "INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)",
+      [request.body.name.trim(), email, passwordHash]
+    );
+
+    const user = { id: result.lastID, name: request.body.name.trim(), email };
+    response.status(201).json({ token: createToken(user), user });
+  } catch (error) {
+    next(error);
+  }
 });
 
 app.post("/api/auth/login", async (request, response, next) => {
