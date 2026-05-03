@@ -223,6 +223,69 @@ app.put("/api/investments/:id", requireAuth, async (request, response, next) => 
   }
 });
 
+app.post("/api/investments/:id/sell", requireAuth, async (request, response, next) => {
+  try {
+    const quantity = Number(request.body.quantity);
+    const price = Number(request.body.price);
+    const transactedAt = request.body.transactedAt || new Date().toISOString().slice(0, 10);
+
+    const errors = [];
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      errors.push("Quantity must be greater than zero");
+    }
+    if (!Number.isFinite(price) || price < 0) {
+      errors.push("Price must be a non-negative number");
+    }
+    if (typeof transactedAt !== "string" || !transactedAt.trim()) {
+      errors.push("Transaction date is required");
+    }
+    if (errors.length) {
+      response.status(400).json({ message: "Invalid sell order", errors });
+      return;
+    }
+
+    const investment = await database.get(
+      `SELECT id, name, symbol, quantity FROM investments WHERE id = ? AND user_id = ?`,
+      [request.params.id, request.user.sub]
+    );
+
+    if (!investment) {
+      response.status(404).json({ message: "Investment not found" });
+      return;
+    }
+
+    if (quantity > investment.quantity) {
+      response.status(400).json({ message: "Sell quantity cannot exceed current holding quantity" });
+      return;
+    }
+
+    await database.run(
+      "UPDATE investments SET quantity = quantity - ? WHERE id = ? AND user_id = ?",
+      [quantity, request.params.id, request.user.sub]
+    );
+
+    await database.run(
+      `INSERT INTO transactions
+        (user_id, investment_id, type, asset_name, symbol, quantity, price, transacted_at)
+       VALUES (?, ?, 'SELL', ?, ?, ?, ?, ?)`,
+      [
+        request.user.sub,
+        request.params.id,
+        investment.name,
+        investment.symbol,
+        quantity,
+        price,
+        transactedAt
+      ]
+    );
+
+    const updatedInvestment = await database.get(`SELECT ${investmentFields} FROM investments WHERE id = ?`, [request.params.id]);
+    response.status(201).json({ investment: updatedInvestment });
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.get("/api/transactions", requireAuth, async (request, response, next) => {
   try {
     const transactions = await database.all(
@@ -257,4 +320,3 @@ await initialiseDatabase();
 app.listen(port, () => {
   console.log(`Portfolio API listening on port ${port}`);
 });
-

@@ -29,6 +29,48 @@ Then open:
 
 SQLite data is stored in the `portfolio-data` Docker volume.
 
+## JWT/API Testing
+
+After starting the app, test authentication from a terminal:
+
+```bash
+TOKEN=$(curl -s -X POST http://localhost:4000/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"alex.investor@example.com","password":"Password123!"}' \
+  | node -pe "JSON.parse(require('fs').readFileSync(0, 'utf8')).token")
+```
+
+Protected route with a valid JWT:
+
+```bash
+curl -s http://localhost:4000/api/portfolio \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+Missing JWT should return `401`:
+
+```bash
+curl -i http://localhost:4000/api/portfolio
+```
+
+Invalid JWT should return `401`:
+
+```bash
+curl -i http://localhost:4000/api/portfolio \
+  -H "Authorization: Bearer invalid-token"
+```
+
+Authenticated sell order:
+
+```bash
+curl -s -X POST http://localhost:4000/api/investments/1/sell \
+  -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"quantity":1,"price":190,"transactedAt":"2026-05-03"}'
+```
+
+Use an `id` from the portfolio response if your local database has different investment IDs.
+
 ## Local Development
 
 Backend:
@@ -46,4 +88,3 @@ cd frontend
 npm install
 npm run dev
 ```
-

@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Edit3, LogOut, Plus, RefreshCw, TrendingDown, TrendingUp, WalletCards } from "lucide-react";
+import { DollarSign, Edit3, LogOut, Plus, RefreshCw, TrendingDown, TrendingUp, WalletCards } from "lucide-react";
 import "./styles.css";
 
 const apiBaseUrl = import.meta.env.VITE_API_URL || "http://localhost:4000/api";
@@ -30,6 +30,7 @@ function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(null);
+  const [selling, setSelling] = useState(null);
 
   async function api(path, options = {}) {
     const response = await fetch(`${apiBaseUrl}${path}`, {
@@ -111,6 +112,19 @@ function App() {
     await loadDashboard();
   }
 
+  async function sellInvestment(order) {
+    await api(`/investments/${order.investmentId}/sell`, {
+      method: "POST",
+      body: JSON.stringify({
+        quantity: Number(order.quantity),
+        price: Number(order.price),
+        transactedAt: order.transactedAt
+      })
+    });
+    setSelling(null);
+    await loadDashboard();
+  }
+
   if (!token) {
     return <LoginScreen onLogin={handleLogin} error={error} setError={setError} />;
   }
@@ -142,6 +156,7 @@ function App() {
           investments={portfolio?.investments || []}
           onAdd={() => setEditing(blankInvestment)}
           onEdit={(investment) => setEditing(investment)}
+          onSell={(investment) => setSelling(investment)}
         />
         <TransactionPanel transactions={transactions} />
       </section>
@@ -151,6 +166,14 @@ function App() {
           investment={editing}
           onClose={() => setEditing(null)}
           onSave={saveInvestment}
+        />
+      )}
+
+      {selling && (
+        <SellModal
+          investment={selling}
+          onClose={() => setSelling(null)}
+          onSell={sellInvestment}
         />
       )}
     </main>
@@ -222,7 +245,7 @@ function Summary({ totals, loading }) {
   );
 }
 
-function InvestmentPanel({ investments, onAdd, onEdit }) {
+function InvestmentPanel({ investments, onAdd, onEdit, onSell }) {
   return (
     <section className="panel wide-panel">
       <div className="panel-header">
@@ -264,9 +287,14 @@ function InvestmentPanel({ investments, onAdd, onEdit }) {
                   {currency(item.gainLoss)} ({percent(item.returnPercent)})
                 </td>
                 <td>
-                  <button className="icon-button" onClick={() => onEdit(item)} title={`Edit ${item.symbol}`} aria-label={`Edit ${item.symbol}`}>
-                    <Edit3 size={16} />
-                  </button>
+                  <div className="row-actions">
+                    <button className="icon-button" onClick={() => onSell(item)} disabled={item.quantity <= 0} title={`Sell ${item.symbol}`} aria-label={`Sell ${item.symbol}`}>
+                      <DollarSign size={16} />
+                    </button>
+                    <button className="icon-button" onClick={() => onEdit(item)} title={`Edit ${item.symbol}`} aria-label={`Edit ${item.symbol}`}>
+                      <Edit3 size={16} />
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
@@ -302,6 +330,68 @@ function TransactionPanel({ transactions }) {
         ))}
       </div>
     </section>
+  );
+}
+
+function SellModal({ investment, onClose, onSell }) {
+  const [form, setForm] = useState(() => ({
+    investmentId: investment.id,
+    quantity: "",
+    price: investment.currentPrice,
+    transactedAt: new Date().toISOString().slice(0, 10)
+  }));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  function update(field, value) {
+    setForm((current) => ({ ...current, [field]: value }));
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      await onSell(form);
+    } catch (sellError) {
+      setError(sellError.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <form className="modal small-modal" onSubmit={submit}>
+        <div className="panel-header">
+          <div>
+            <p className="eyebrow">Sell Order</p>
+            <h2>{investment.symbol}</h2>
+          </div>
+          <button type="button" className="secondary-button compact" onClick={onClose}>Close</button>
+        </div>
+        <div className="holding-note">
+          <strong>{investment.name}</strong>
+          <span>Available: {investment.quantity} units</span>
+        </div>
+        <div className="form-grid">
+          <label>
+            Quantity
+            <input value={form.quantity} onChange={(event) => update("quantity", event.target.value)} type="number" min="0.01" max={investment.quantity} step="0.01" required />
+          </label>
+          <label>
+            Sell Price
+            <input value={form.price} onChange={(event) => update("price", event.target.value)} type="number" min="0" step="0.01" required />
+          </label>
+          <label>
+            Transaction Date
+            <input value={form.transactedAt} onChange={(event) => update("transactedAt", event.target.value)} type="date" required />
+          </label>
+        </div>
+        {error && <div className="alert">{error}</div>}
+        <button className="primary-button" disabled={saving}>{saving ? "Recording..." : "Record Sell"}</button>
+      </form>
+    </div>
   );
 }
 
@@ -380,4 +470,3 @@ function InvestmentModal({ investment, onClose, onSave }) {
 }
 
 createRoot(document.getElementById("root")).render(<App />);
-
